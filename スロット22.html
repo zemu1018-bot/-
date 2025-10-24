@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>スロット（ジャックポット＋本格サウンド＋リール順表示）</title>
+<style>
+  :root{
+    --bg:#0b0b0d; --panel:#141416; --accent:#ffd24d; --muted:#9a9a9a; --btn:#303033; --danger:#ff5a5a;
+  }
+  html,body{height:100%;margin:0;background:linear-gradient(180deg,#0b0b0d,#111);color:#fff;font-family:system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans JP", sans-serif}
+  .wrap{max-width:1100px;margin:12px auto;padding:12px;display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+  .main{flex:1 1 680px;min-width:320px}
+  .side{width:320px;min-width:280px}
+  h1{text-align:center;margin:6px 0 12px;font-size:20px}
+  .panel{background:var(--panel);border-radius:10px;padding:10px;border:1px solid #222}
+  .controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  button{background:var(--btn);border:none;color:#fff;padding:8px 12px;border-radius:8px;cursor:pointer}
+  button.big{background:var(--accent);color:#111;padding:10px 14px;font-weight:700}
+  .rates button.active{box-shadow:0 0 12px rgba(255,210,77,.12);border:1px solid rgba(255,210,77,.12)}
+  .slot-area{display:flex;justify-content:center;gap:12px;margin-top:12px}
+  .reel{width:98px;height:300px;background:#131315;border-radius:12px;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:6px;border:2px solid rgba(255,255,255,0.03)}
+  .sym{width:84px;height:96px;margin:4px 0;font-size:52px;line-height:96px;text-align:center;border-radius:8px;background:transparent;color:#ffd24d;text-shadow:0 2px 6px rgba(0,0,0,.6)}
+  .stop-row{display:flex;gap:18px;justify-content:center;margin-top:10px}
+  .stop-btn{width:74px;height:74px;border-radius:50%;border:none;background:var(--danger);font-size:20px;color:#fff;cursor:pointer;box-shadow:0 8px 18px rgba(0,0,0,.6)}
+  .info{font-size:13px;color:var(--muted)}
+  .status{margin-top:12px;text-align:center}
+  .money{font-weight:800;color:var(--accent)}
+  .gain-fx{position:fixed;left:50%;transform:translateX(-50%);top:90px;font-size:28px;color:#33ff88;text-shadow:0 2px 10px rgba(0,0,0,.6);display:none;z-index:1000}
+  .jackpot-box{display:flex;align-items:center;gap:8px;justify-content:center;background:#1a1a1a;border:2px solid gold;padding:8px 12px;border-radius:10px;font-weight:700;color:gold}
+  .sound-toggle{background:transparent;border:2px solid rgba(255,255,255,0.06);padding:6px 8px;border-radius:8px;cursor:pointer}
+  .reel-order{margin-top:12px;white-space:pre-wrap;font-family:monospace;font-size:14px;color:#ddd;max-height:420px;overflow:auto;padding:8px;background:#0f0f10;border-radius:8px;border:1px solid rgba(255,255,255,0.02)}
+  .highlight{animation: glow 0.9s ease-in-out 3 alternate;}
+  @keyframes glow { from{box-shadow:0 0 6px 3px rgba(255,220,70,0.12);} to{box-shadow:0 0 16px 6px rgba(255,220,70,0.24);} }
+  @media (max-width:980px){
+    .wrap{flex-direction:column;align-items:center}
+    .side{width:100%}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="main">
+    <h1>🎰 スロット（ジャックポット + 本格サウンド + リール順表示）</h1>
+
+    <div style="display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap">
+      <div class="panel">
+        <div style="font-weight:700;margin-bottom:6px">レート</div>
+        <div class="controls rates" id="rateArea">
+          <button data-rate="100">100</button>
+          <button data-rate="500">500</button>
+          <button data-rate="1000">1000</button>
+          <button data-rate="10000">10000</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div style="font-weight:700;margin-bottom:6px">Tap（ライン増）</div>
+        <div class="controls">
+          <button id="tapBtn">Tap（押してライン増）</button>
+          <button id="resetTap" class="info">Tapリセット</button>
+          <div style="margin-left:8px;font-weight:700" id="tapInfo">Tap: 0 / 3</div>
+        </div>
+        <div class="info" style="margin-top:6px">※TapはStart時にまとめて課金。Resetまで保持。</div>
+      </div>
+
+      <div class="panel">
+        <div style="font-weight:700;margin-bottom:6px">操作</div>
+        <div class="controls"><button id="startBtn" class="big">START</button></div>
+        <div class="info" style="margin-top:6px">Stopで各リール停止（目押し可）</div>
+      </div>
+    </div>
+
+    <div class="slot-area panel" id="slotArea">
+      <div class="reel" id="reel0"></div>
+      <div class="reel" id="reel1"></div>
+      <div class="reel" id="reel2"></div>
+    </div>
+
+    <div class="stop-row">
+      <button class="stop-btn" data-reel="0">●</button>
+      <button class="stop-btn" data-reel="1">●</button>
+      <button class="stop-btn" data-reel="2">●</button>
+    </div>
+
+    <div class="panel status" id="message">準備完了 — Tapでラインを増やしてSTART</div>
+  </div>
+
+  <div class="side">
+    <div class="panel" style="display:flex;flex-direction:column;gap:8px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div>資金: <span id="money" class="money">3000</span> 🪙</div>
+        <div class="jackpot-box">
+          <div>💰 Jackpot:</div>
+          <div id="jackpot">0</div>
+          <button id="soundToggle" class="sound-toggle" title="音のON/OFF">🔊</button>
+        </div>
+      </div>
+
+      <div>スコア合計: <span id="score">0</span></div>
+      <div>フリースピン: <span id="freeSpin">0</span></div>
+      <div>借金: <span id="debt">0</span> 🪙</div>
+      <div>現在判定ライン: <span id="curLines">1</span></div>
+    </div>
+
+    <div class="panel" style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button id="borrowBtn">借金 +1000</button>
+        <button id="repayBtn">返済（借金+25%）</button>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:6px">
+        <button id="showReelOrderBtn">リール順表示切替</button>
+        <button id="clearBtn">Tapリセット(即)</button>
+      </div>
+      <div class="info" style="margin-top:6px">リールの順番はゲーム中に変更されません（目押し確認用）</div>
+    </div>
+
+    <div id="reelOrderPanel" class="panel" style="display:none;margin-top:12px">
+      <div style="font-weight:700;margin-bottom:6px">リール順（上→下）</div>
+      <div id="reelOrder" class="reel-order"></div>
+    </div>
+  </div>
+
+  <div id="gainFx" class="gain-fx">+0 🪙</div>
+</div>
+
+<!-- audio elements (外部MP3: 好きなURLに置き換え可能) -->
+<!-- 以下のURLは公開効果音のサンプル。差し替え推奨 -->
+<audio id="audio_spin" src="https://assets.mixkit.co/sfx/preview/mixkit-arcade-retro-game-213.wav" loop></audio>
+<audio id="audio_stop" src="https://actions.google.com/sounds/v1/foley/metal_tap.ogg"></audio>
+<audio id="audio_win" src="https://actions.google.com/sounds/v1/cartoon/clang_and_wobble.ogg"></audio>
+<audio id="audio_fs" src="https://actions.google.com/sounds/v1/cartoon/long_boing.ogg"></audio>
+<audio id="audio_jack" src="https://actions.google.com/sounds/v1/alarms/alarm_clock.ogg"></audio>
+<audio id="audio_borrow" src="https://actions.google.com/sounds/v1/money/change_coins.ogg"></audio>
+<audio id="audio_repay" src="https://actions.google.com/sounds/v1/cartoon/pop.ogg"></audio>
+<audio id="audio_toggle" src="https://actions.google.com/sounds/v1/cartoon/woodpecker_1.ogg"></audio>
+
+<script>
+/* ======================
+   設定
+   ====================== */
+const SYMBOLS = [
+  { id:'CH', label:'🍒', score:10 },
+  { id:'WA', label:'🍉', score:15 },
+  { id:'BE', label:'🔔', score:25 },
+  { id:'OR', label:'🍊', score:5 },
+  { id:'7',  label:'7️⃣', score:100 },
+  { id:'BR', label:'🅱️', score:50 } // Ber: gives score+freeSpin when triple
+];
+
+const INITIAL_MONEY = 3000;
+const DEBT_LIMIT = 10000;
+const REEL_LEN = 36;   // internal reel length (longめ)
+const DISP = 3;        // displayed symbols per reel
+const JP_RATE = 0.70;  // bet -> jackpot rate (70%)
+
+/* state */
+const state = {
+  money: INITIAL_MONEY,
+  debt: 0,
+  score: 0,
+  freeSpin: 0,
+  currentRate: 100,
+  tapCount: 0,   // 0..3
+  curLines: 1,
+  jackpot: 0,
+  reels: [[],[],[]],        // internal symbol objects
+  curIndex: [0,0,0],        // current start index for each reel
+  spinning: [false,false,false],
+  timers: [null,null,null],
+  soundOn: true
+};
+
+/* DOM refs */
+const reelEls = [document.getElementById('reel0'), document.getElementById('reel1'), document.getElementById('reel2')];
+const moneyEl = document.getElementById('money'), scoreEl=document.getElementById('score'), debtEl=document.getElementById('debt');
+const freeEl = document.getElementById('freeSpin'), curLinesEl=document.getElementById('curLines'), tapInfo=document.getElementById('tapInfo');
+const msgEl = document.getElementById('message'), jackpotEl=document.getElementById('jackpot'), gainFx=document.getElementById('gainFx');
+const reelOrderPanel = document.getElementById('reelOrderPanel'), reelOrderDiv=document.getElementById('reelOrder');
+const showReelOrderBtn = document.getElementById('showReelOrderBtn');
+
+/* audio elements */
+const audio = {
+  spin: document.getElementById('audio_spin'),
+  stop: document.getElementById('audio_stop'),
+  win: document.getElementById('audio_win'),
+  fs: document.getElementById('audio_fs'),
+  jack: document.getElementById('audio_jack'),
+  borrow: document.getElementById('audio_borrow'),
+  repay: document.getElementById('audio_repay'),
+  toggle: document.getElementById('audio_toggle')
+};
+
+/* helper */
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } }
+function play(el,vol=1){ if(!state.soundOn) return; try{ el.volume = vol; el.currentTime = 0; el.play(); }catch(e){} }
+function stopAudio(el){ try{ el.pause(); el.currentTime = 0; }catch(e){} }
+function showMsg(t,timeout=1600){ msgEl.textContent=t; if(timeout) setTimeout(()=>{ if(msgEl.textContent===t) msgEl.textContent=''; }, timeout); }
+function showGain(v){ gainFx.textContent = `+${v} 🪙`; gainFx.style.display='block'; setTimeout(()=>gainFx.style.display='none',1200); }
+
+/* ======================
+   リール初期化（必ず7とBerが複数入るようにする）
+   ====================== */
+function buildBaseReel(){
+  const base=[];
+  SYMBOLS.forEach(s=>{
+    if(s.id === '7' || s.id === 'BR'){
+      for(let k=0;k<4;k++) base.push(s);
+    } else {
+      for(let k=0;k<6;k++) base.push(s);
+    }
+  });
+  shuffle(base);
+  // expand to REEL_LEN
+  while(base.length < REEL_LEN){
+    base.push(...base.slice(0, base.length));
+  }
+  base.length = REEL_LEN;
+  return base;
+}
+
+function initReels(){
+  for(let i=0;i<3;i++){
+    state.reels[i] = buildBaseReel();
+    // set a random index to display initially
+    state.curIndex[i] = Math.floor(Math.random()*state.reels[i].length);
+    renderReel(i);
+  }
+  updateUI();
+}
+
+/* render the 3 visible symbols of a reel given curIndex */
+function renderReel(i){
+  const idx = state.curIndex[i];
+  let html = '';
+  for(let r=0;r<DISP;r++){
+    const sym = state.reels[i][(idx + r) % state.reels[i].length];
+    html += `<div class="sym" data-row="${r}" data-label="${sym.label}">${sym.label}</div>`;
+  }
+  reelEls[i].innerHTML = html;
+}
+
+/* ======================
+   UI update
+   ====================== */
+function updateUI(){
+  moneyEl.textContent = state.money;
+  scoreEl.textContent = state.score;
+  debtEl.textContent = state.debt;
+  freeEl.textContent = state.freeSpin;
+  curLinesEl.textContent = state.curLines;
+  tapInfo.textContent = `Tap: ${state.tapCount} / 3`;
+  jackpotEl.textContent = state.jackpot;
+}
+
+/* ======================
+   スピン制御（安定）
+   - startSpin: 各リールに setInterval をセットして index を進める
+   - stopReel: interval clearして最終 index を決めて render
+   ====================== */
+function tapToLines(tap){
+  if(tap <= 0) return 1;
+  if(tap === 1) return 1;
+  if(tap === 2) return 3;
+  return 5; // tap >=3
+}
+
+function startSpin(){
+  if(state.spinning.some(Boolean)){ showMsg('既に回転中'); return; }
+  // calculate cost
+  const betLines = state.tapCount || 1;
+  const linesCount = tapToLines(state.tapCount || 1);
+  state.curLines = linesCount;
+  let cost = betLines * state.currentRate;
+  if(state.freeSpin > 0){
+    state.freeSpin -= 1;
+    cost = 0;
+    showMsg('フリースピン使用!');
+  } else {
+    if(state.money < cost){ showMsg('所持金不足'); return; }
+    state.money -= cost;
+    // add to jackpot 70%
+    const add = Math.floor(cost * JP_RATE);
+    state.jackpot += add;
+  }
+  updateUI();
+  // start audio loop
+  play(audio.spin, 0.6);
+
+  // start intervals for each reel
+  for(let i=0;i<3;i++){
+    state.spinning[i] = true;
+    // set starting index offset so movement differs
+    state.curIndex[i] = Math.floor(Math.random()*state.reels[i].length);
+    // save interval
+    const speed = 60 + Math.floor(Math.random()*60); // ms
+    state.timers[i] = setInterval(()=>{
+      // advance index
+      state.curIndex[i] = (state.curIndex[i] + 1) % state.reels[i].length;
+      renderReel(i);
+    }, speed);
+  }
+  showMsg('スピン開始');
+}
+
+/* Stop a reel on user request (snap to final index) */
+function stopReel(i){
+  if(!state.spinning[i]) return;
+  clearInterval(state.timers[i]);
+  state.timers[i] = null;
+  // choose final index that is current curIndex (already integer)
+  state.curIndex[i] = state.curIndex[i] % state.reels[i].length;
+  renderReel(i);
+  state.spinning[i] = false;
+  play(audio.stop, 0.9);
+
+  // if all reels stopped => evaluate
+  if(state.spinning.every(f => !f)){
+    stopAudio(audio.spin);
+    evaluateAll();
+  }
+}
+
+/* Evaluate grid for wins */
+function evaluateAll(){
+  // build grid rows 0..2
+  const grid = [[],[],[]];
+  for(let c=0;c<3;c++){
+    const children = reelEls[c].querySelectorAll('.sym');
+    for(let r=0;r<3;r++){
+      grid[r][c] = children[r] ? children[r].getAttribute('data-label') : state.reels[c][ state.curIndex[c] ].label;
+    }
+  }
+
+  let totalWin = 0;
+  const linesCount = state.curLines;
+
+  // horizontals
+  const horizs = (linesCount === 1) ? [1] : (linesCount >= 3 ? [0,1,2] : [1]);
+  horizs.forEach(row=>{
+    if(grid[row][0] === grid[row][1] && grid[row][1] === grid[row][2]){
+      const symLabel = grid[row][0];
+      const symObj = SYMBOLS.find(s => s.label === symLabel);
+      if(symObj){
+        const payout = symObj.score * state.currentRate;
+        totalWin += payout;
+        highlightLine(row);
+        // special: Ber triple -> free spins
+        if(symObj.id === 'BR'){ state.freeSpin += 15; play(audio.fs, 0.9); showMsg('フリースピン獲得 +15'); }
+        // special: 7 triple -> jackpot
+        if(symObj.id === '7'){
+          if(state.jackpot > 0){
+            totalWin += state.jackpot;
+            play(audio.jack, 1);
+            showMsg(`JACKPOT! +${state.jackpot} 🪙`, 3000);
+            state.jackpot = 0;
+          } else {
+            play(audio.win, 0.9);
+          }
+        } else {
+          play(audio.win, 0.9);
+        }
+      }
+    }
+  });
+
+  // verticals (linesCount > 1)
+  if(linesCount > 1){
+    for(let c=0;c<3;c++){
+      if(grid[0][c] === grid[1][c] && grid[1][c] === grid[2][c]){
+        const symLabel = grid[0][c];
+        const symObj = SYMBOLS.find(s => s.label === symLabel);
+        if(symObj){
+          const payout = symObj.score * state.currentRate;
+          totalWin += payout;
+          highlightColumn(c);
+          if(symObj.id === 'BR'){ state.freeSpin += 15; play(audio.fs, 0.9); showMsg('フリースピン獲得 +15'); }
+          if(symObj.id === '7'){
+            if(state.jackpot > 0){
+              totalWin += state.jackpot;
+              play(audio.jack,1); showMsg(`JACKPOT! +${state.jackpot} 🪙`, 3000);
+              state.jackpot = 0;
+            } else play(audio.win,0.9);
+          } else play(audio.win,0.9);
+        }
+      }
+    }
+  }
+
+  // diagonals (linesCount == 5)
+  if(linesCount > 3){
+    // main diag
+    if(grid[0][0] === grid[1][1] && grid[1][1] === grid[2][2]){
+      const symObj = SYMBOLS.find(s => s.label === grid[0][0]);
+      if(symObj){
+        const payout = symObj.score * state.currentRate;
+        totalWin += payout;
+        highlightDiag('main');
+        if(symObj.id === 'BR'){ state.freeSpin += 15; play(audio.fs,0.9); showMsg('フリースピン獲得 +15'); }
+        if(symObj.id === '7'){
+          if(state.jackpot > 0){ totalWin += state.jackpot; play(audio.jack,1); showMsg(`JACKPOT! +${state.jackpot} 🪙`,3000); state.jackpot=0; }
+          else play(audio.win,0.9);
+        } else play(audio.win,0.9);
+      }
+    }
+    // anti diag
+    if(grid[0][2] === grid[1][1] && grid[1][1] === grid[2][0]){
+      const symObj = SYMBOLS.find(s => s.label === grid[0][2]);
+      if(symObj){
+        const payout = symObj.score * state.currentRate;
+        totalWin += payout;
+        highlightDiag('anti');
+        if(symObj.id === 'BR'){ state.freeSpin += 15; play(audio.fs,0.9); showMsg('フリースピン獲得 +15'); }
+        if(symObj.id === '7'){
+          if(state.jackpot > 0){ totalWin += state.jackpot; play(audio.jack,1); showMsg(`JACKPOT! +${state.jackpot} 🪙`,3000); state.jackpot=0; }
+          else play(audio.win,0.9);
+        } else play(audio.win,0.9);
+      }
+    }
+  }
+
+  totalWin = Math.floor(totalWin);
+  if(totalWin > 0){
+    state.money += totalWin;
+    showGain(totalWin);
+  } else {
+    showMsg('ハズレ');
+  }
+  updateUI();
+}
+
+/* ======================
+   ハイライトヘルパー
+   ====================== */
+function highlightLine(row){
+  for(let c=0;c<3;c++){
+    const el = reelEls[c].children[row];
+    if(el) el.classList.add('highlight');
+  }
+  setTimeout(()=>{ for(let c=0;c<3;c++){ const el = reelEls[c].children[row]; if(el) el.classList.remove('highlight'); } }, 1500);
+}
+function highlightColumn(col){
+  for(let r=0;r<3;r++){ const el = reelEls[col].children[r]; if(el) el.classList.add('highlight'); }
+  setTimeout(()=>{ for(let r=0;r<3;r++){ const el = reelEls[col].children[r]; if(el) el.classList.remove('highlight'); } }, 1500);
+}
+function highlightDiag(type){
+  if(type==='main'){
+    for(let i=0;i<3;i++) if(reelEls[i].children[i]) reelEls[i].children[i].classList.add('highlight');
+    setTimeout(()=>{ for(let i=0;i<3;i++) if(reelEls[i].children[i]) reelEls[i].children[i].classList.remove('highlight'); },1500);
+  } else {
+    if(reelEls[0].children[2]) reelEls[0].children[2].classList.add('highlight');
+    if(reelEls[1].children[1]) reelEls[1].children[1].classList.add('highlight');
+    if(reelEls[2].children[0]) reelEls[2].children[0].classList.add('highlight');
+    setTimeout(()=>{ if(reelEls[0].children[2]) reelEls[0].children[2].classList.remove('highlight');
+                     if(reelEls[1].children[1]) reelEls[1].children[1].classList.remove('highlight');
+                     if(reelEls[2].children[0]) reelEls[2].children[0].classList.remove('highlight'); },1500);
+  }
+}
+
+/* ======================
+   UIイベント
+   ====================== */
+document.getElementById('startBtn').addEventListener('click', ()=> startSpin());
+document.querySelectorAll('.stop-btn').forEach(b => b.addEventListener('click', ()=> stopReel(Number(b.dataset.reel))));
+
+document.getElementById('tapBtn').addEventListener('click', ()=>{
+  if(state.tapCount >= 3){ showMsg('最大Tapです'); return; }
+  state.tapCount++;
+  state.curLines = tapToLines(state.tapCount);
+  updateUI();
+});
+document.getElementById('resetTap').addEventListener('click', ()=>{
+  state.tapCount = 0; state.curLines = 1; updateUI(); showMsg('Tapをリセットしました');
+});
+document.getElementById('clearBtn').addEventListener('click', ()=>{ state.tapCount = 0; state.curLines = 1; updateUI(); showMsg('Tapリセット(即)'); });
+
+/* rate buttons */
+document.querySelectorAll('#rateArea button').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('#rateArea button').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    state.currentRate = Number(btn.dataset.rate);
+    showMsg(`レート ${state.currentRate} に設定`);
+  });
+});
+document.querySelectorAll('#rateArea button')[0].classList.add('active');
+
+/* borrow, repay */
+document.getElementById('borrowBtn').addEventListener('click', ()=>{
+  if(state.debt + 1000 > DEBT_LIMIT){ showMsg('借金上限'); return; }
+  state.debt += 1000; state.money += 1000; updateUI();
+  play(audio.borrow,0.9); showMsg('借金 +1000');
+});
+document.getElementById('repayBtn').addEventListener('click', ()=>{
+  if(state.debt <= 0){ showMsg('借金なし'); return; }
+  const pay = Math.ceil(state.debt * 1.25);
+  if(state.money < pay){ showMsg(`返済に ${pay} 必要`); return; }
+  state.money -= pay; state.debt = 0; updateUI();
+  play(audio.repay,0.9); showMsg('借金を返済しました');
+});
+
+/* sound toggle (jackpot横) */
+document.getElementById('soundToggle').addEventListener('click', ()=>{
+  state.soundOn = !state.soundOn;
+  if(!state.soundOn) { stopAudio(audio.spin); showMsg('サウンドOFF'); }
+  else { play(audio.toggle,0.8); showMsg('サウンドON'); }
+});
+
+/* reel order toggle */
+let orderVisible = false;
+showReelOrderBtn.addEventListener('click', ()=>{
+  orderVisible = !orderVisible;
+  reelOrderPanel.style.display = orderVisible ? 'block' : 'none';
+  if(orderVisible) renderReelOrder();
+});
+
+/* render reel order (textual) */
+function renderReelOrder(){
+  let out = '';
+  for(let i=0;i<3;i++){
+    out += `Reel ${i+1}:\n`;
+    out += state.reels[i].map(s => s.label).slice(0,36).join(' → ') + '\n\n';
+  }
+  reelOrderDiv.textContent = out;
+}
+
+/* ======================
+   初期化
+   ====================== */
+initReels();
+updateUI();
+
+/* showGain helper used in evaluate */
+function showGain(amount){
+  showGainAnim(amount);
+}
+function showGainAnim(amount){
+  gainFx.textContent = `+${amount} 🪙`;
+  gainFx.style.display = 'block';
+  setTimeout(()=> gainFx.style.display='none', 1400);
+}
+
+</script>
+</body>
+</html>
